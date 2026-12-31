@@ -55,13 +55,22 @@ class Decompressor extends Transform {
   _transform (chunk, enc, cb) {
     const { size, value, error } = readVarInt(chunk, 0)
     if (error) { return cb(error) }
-    if (value === 0) {
+    if (value < 0) {
+      const err = new Error(`Invalid negative uncompressed length: ${value}`)
+      if (!this.hideErrors) {
+        console.error(err.message)
+        return cb(err)
+      }
+      return cb()
+    } else if (value === 0) {
       this.push(chunk.slice(size))
       return cb()
     } else if (value > MAX_UNCOMPRESSED_LENGTH) {
       // Declared uncompressed length exceeds the protocol maximum; refuse to inflate.
+      const err = new Error('uncompressed length ' + value + ' exceeds maximum of ' + MAX_UNCOMPRESSED_LENGTH)
       if (!this.hideErrors) {
-        console.error('uncompressed length ' + value + ' exceeds maximum of ' + MAX_UNCOMPRESSED_LENGTH)
+        console.error(err.message)
+        return cb(err)
       }
       return cb()
     } else {
@@ -79,6 +88,7 @@ class Decompressor extends Transform {
           console.error('compressed length ' + chunk.length)
           console.error('hex ' + chunk.toString('hex'))
           console.log(err)
+          return cb(err)
         }
         return cb()
       }

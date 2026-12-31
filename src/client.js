@@ -12,6 +12,7 @@ const createCipher = require('./transforms/encryption').createCipher
 const createDecipher = require('./transforms/encryption').createDecipher
 
 const closeTimeout = 30 * 1000
+const MAX_BUNDLE_PACKETS = 4096
 
 class Client extends EventEmitter {
   constructor (isServer, version, customPackets, hideErrors = false) {
@@ -105,10 +106,9 @@ class Client extends EventEmitter {
         }
       } else if (this._mcBundle.length) {
         this._mcBundle.push(parsed)
-        if (this._mcBundle.length > 32) {
+        if (this._mcBundle.length > MAX_BUNDLE_PACKETS + 1) {
           this._mcBundle.forEach(emitPacket)
           this._mcBundle = []
-          this._hasBundlePacket = false
         }
       } else {
         emitPacket(parsed)
@@ -202,10 +202,12 @@ class Client extends EventEmitter {
       if (this.socket) this.socket.end()
     }
     if (this.socket) {
+      clearTimeout(this.closeTimer)
       this.closeTimer = setTimeout(
         this.socket.destroy.bind(this.socket),
         closeTimeout
       )
+      this.closeTimer.unref?.()
     }
   }
 
@@ -238,7 +240,8 @@ class Client extends EventEmitter {
   }
 
   write (name, params) {
-    if (!this.serializer.writable) { return }
+    if (!this.serializer?.writable) { return }
+    if (!this.socket || this.socket.destroyed || !this.socket.writable) { return }
     if (debug.enabled && !debugSkip.includes(name)) {
       debug('writing packet ' + this.state + '.' + name)
       debug(params)
@@ -254,7 +257,8 @@ class Client extends EventEmitter {
 
   writeRaw (buffer) {
     const stream = this.compressor === null ? this.framer : this.compressor
-    if (!stream.writable) { return }
+    if (!stream?.writable) { return }
+    if (!this.socket || this.socket.destroyed || !this.socket.writable) { return }
     stream.write(buffer)
   }
 

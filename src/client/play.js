@@ -72,19 +72,35 @@ module.exports = function (client, options) {
         enableServerListing: clientSettings.enableServerListing ?? true,
         particleStatus: clientSettings.particleStatus ?? 'all'
       })
-      client.once('select_known_packs', () => {
+      const onSelectKnownPacks = () => {
         client.write('select_known_packs', { packs: [] })
-      })
-      client.once('code_of_conduct', () => {
+      }
+      const onCodeOfConduct = () => {
         client.write('accept_code_of_conduct', {})
-      })
+      }
+      const cleanupConfigListeners = () => {
+        client.removeListener('select_known_packs', onSelectKnownPacks)
+        client.removeListener('code_of_conduct', onCodeOfConduct)
+        client.removeListener('finish_configuration', onFinishConfiguration)
+        client.removeListener('state', onStateChange)
+        client.removeListener('end', cleanupConfigListeners)
+      }
+      const onStateChange = (newState) => {
+        if (newState !== states.CONFIGURATION) cleanupConfigListeners()
+      }
       // Server should send finish_configuration on its own right after sending the client a dimension codec
       // for login (that has data about world height, world gen, etc) after getting a login success from client
-      client.once('finish_configuration', () => {
+      const onFinishConfiguration = () => {
+        cleanupConfigListeners()
         client.write('finish_configuration', {})
         client.state = states.PLAY
         finishCb?.()
-      })
+      }
+      client.once('select_known_packs', onSelectKnownPacks)
+      client.once('code_of_conduct', onCodeOfConduct)
+      client.once('finish_configuration', onFinishConfiguration)
+      client.on('state', onStateChange)
+      client.once('end', cleanupConfigListeners)
     }
 
     function onReady () {

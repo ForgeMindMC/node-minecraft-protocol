@@ -56,11 +56,19 @@ class Splitter extends Transform {
       } else { stop = true }
     }
     if (!stop) {
+      if (value < 0) {
+        this.buffer = Buffer.alloc(0)
+        return cb(new Error(`Invalid negative packet length: ${value}`))
+      }
       while (this.buffer.length >= offset + size + value) {
         try {
           this.push(this.buffer.slice(offset + size, offset + size + value))
           offset += size + value;
           ({ value, size } = readVarInt(this.buffer, offset))
+          if (value < 0) {
+            this.buffer = Buffer.alloc(0)
+            return cb(new Error(`Invalid negative packet length: ${value}`))
+          }
         } catch (e) {
           if (e.partialReadError) {
             break
